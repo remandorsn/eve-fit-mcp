@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "eve-fit": {
+      "type": "local",
+      "command": ["node", "dist/index.js"],
+      "enabled": true
+    }
+  }
+}
