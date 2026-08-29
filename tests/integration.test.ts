@@ -76,7 +76,14 @@ describe.skipIf(!DB_EXISTS)('integration against imported SDE', () => {
   });
 
   d('explains when Alpha clone grades have not been imported', () => {
-    const { fit } = evaluate(repo, { hullTypeId: 587, accountType: 'alpha' });
+    const db = openDb();
+    const saved = db.prepare('SELECT skill_type_id, max_level FROM alpha_skill_limits').all() as {
+      skill_type_id: number;
+      max_level: number;
+    }[];
+    db.exec('DELETE FROM alpha_skill_limits');
+    const { fit } = evaluate(new Repo(db), { hullTypeId: 587, accountType: 'alpha' });
+    for (const r of saved) db.prepare('INSERT INTO alpha_skill_limits VALUES (?,?)').run(r.skill_type_id, r.max_level);
     expect(fit.issues.some((i) => i.message.includes('Alpha skill limits are not imported'))).toBe(true);
   });
 

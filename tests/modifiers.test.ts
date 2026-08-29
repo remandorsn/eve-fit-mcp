@@ -72,16 +72,10 @@ describe('stacking penalties', () => {
 
 describe('Alpha clone grades', () => {
   it('keeps the highest skill level across clone grades', () => {
-    const limits = alphaSkillLimits(`
-1:
-  skills:
-    - typeID: 3450
-      level: 1
-2:
-  skills:
-    - typeID: 3450
-      level: 3
-`);
+    const limits = alphaSkillLimits([
+      { skills: [{ typeID: 3450, level: 1 }] },
+      { skills: [{ typeID: 3450, level: 3 }] },
+    ]);
     expect(limits.get(3450)).toBe(3);
   });
 });

@@ -33,13 +33,10 @@ export async function ensureSde(): Promise<void> {
   }
   if (current === String(build)) console.error('Alpha clone grades are missing; re-importing this SDE build.');
 
-  console.error('Downloading legacy SDE clone grades ...');
-  await downloadSde(config.legacySdeZip, 'eve-online-static-data-latest.zip');
   console.error(`Importing SDE build ${build} (this takes a few minutes) ...`);
   const t0 = Date.now();
-  const { counts } = await importSde(config.sdeZip, db, build, config.legacySdeZip);
+  const { counts } = await importSde(config.sdeZip, db, build);
   fs.rmSync(config.sdeZip, { force: true });
-  fs.rmSync(config.legacySdeZip, { force: true });
 
   console.error(`Done in ${((Date.now() - t0) / 1000).toFixed(1)}s:`);
   for (const [k, v] of Object.entries(counts)) console.error(`  ${k}: ${v}`);

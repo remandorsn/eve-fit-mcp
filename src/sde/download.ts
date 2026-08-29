@@ -18,42 +18,42 @@ export async function fetchLatestBuildNumber(): Promise<number | null> {
 
 /**
  * Streams the SDE zip to destPath with retries. Returns the build number.
+ * The CDN 403s the shorthand "latest" URLs, so the primary path resolves the
+ * build number via latest.jsonl and downloads the build-numbered zip.
  * ponytail: falls back to shelling out to curl because the CCP CDN sometimes
  * rejects undici's TLS handshake with 403 while curl succeeds.
  */
-export async function downloadSde(
-  destPath: string,
-  archiveName = 'eve-online-static-data-latest-jsonl.zip'
-): Promise<number> {
+export async function downloadSde(destPath: string): Promise<number> {
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  let lastErr: unknown;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    try {
-      const res = await fetch(`${config.sdeBaseUrl}/${archiveName}`, {
-        headers: { 'User-Agent': 'eve-fit-mcp/0.1.0 (Node.js; local fitting assistant)' },
-      });
-      if (!res.ok || !res.body) throw new Error(`SDE download failed: HTTP ${res.status}`);
-      const buildMatch = res.url.match(/static-data-(\d+)-jsonl\.zip/);
-      await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(destPath));
-      return Number(buildMatch?.[1] ?? 0);
-    } catch (e) {
-      lastErr = e;
-      console.error(`fetch attempt ${attempt} failed (${(e as Error).message}), retrying...`);
-      await new Promise((r) => setTimeout(r, 3000 * attempt));
+  const build = (await fetchLatestBuildNumber()) ?? 0;
+  if (build) {
+    const url = `${config.sdeBaseUrl}/eve-online-static-data-${build}-jsonl.zip`;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'eve-fit-mcp/0.1.0 (Node.js; local fitting assistant)' },
+        });
+        if (!res.ok || !res.body) throw new Error(`SDE download failed: HTTP ${res.status}`);
+        await pipeline(Readable.fromWeb(res.body as never), fs.createWriteStream(destPath));
+        return build;
+      } catch (e) {
+        console.error(`fetch attempt ${attempt} failed (${(e as Error).message}), retrying...`);
+        await new Promise((r) => setTimeout(r, 3000 * attempt));
+      }
     }
   }
   console.error('falling back to curl ...');
   // Resolve the "latest" redirect first — the CDN rejects GETs of shorthand URLs.
   const effective = execFileSync(
     'curl',
-    ['-sIL', '-o', '/dev/null', '-w', '%{url_effective}', `${config.sdeBaseUrl}/${archiveName}`],
+    ['-sIL', '-o', '/dev/null', '-w', '%{url_effective}', `${config.sdeBaseUrl}/eve-online-static-data-latest-jsonl.zip`],
     { encoding: 'utf8' }
   ).trim();
-  const build = Number(effective.match(/static-data-(\d+)-jsonl\.zip/)?.[1] ?? 0);
+  const fallbackBuild = Number(effective.match(/static-data-(\d+)-jsonl\.zip/)?.[1] ?? 0);
   execFileSync(
     'curl',
     ['-sfL', '--retry', '3', '--max-time', '600', '-o', destPath, effective],
     { stdio: 'inherit' }
   );
-  return build || ((await fetchLatestBuildNumber()) ?? 0);
+  return fallbackBuild || build || ((await fetchLatestBuildNumber()) ?? 0);
 }

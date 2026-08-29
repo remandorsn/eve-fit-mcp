@@ -8,7 +8,6 @@ export const config = {
   dataDir: path.join(ROOT, 'data'),
   dbFile: path.join(ROOT, 'data', 'eve-sde.db'),
   sdeZip: path.join(ROOT, 'data', 'sde.zip'),
-  legacySdeZip: path.join(ROOT, 'data', 'sde-legacy.zip'),
 
   // SDE
   sdeBaseUrl: 'https://developers.eveonline.com/static-data/tranquility',

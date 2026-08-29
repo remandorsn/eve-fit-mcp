@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { Unzip, UnzipInflate } from 'fflate';
 import type { UnzipFile } from 'fflate';
 import type { DatabaseSync } from 'node:sqlite';
-import { parse } from 'yaml';
 import { setMeta } from '../db.js';
 
 export interface ModifierInfo {
@@ -23,6 +22,7 @@ const WANTED = new Set([
   'dogmaAttributes.jsonl',
   'dogmaEffects.jsonl',
   'typeDogma.jsonl',
+  'cloneGrades.jsonl',
 ]);
 
 class LineSplitter {
@@ -58,8 +58,7 @@ export interface ImportResult {
 export async function importSde(
   zipPath: string,
   db: DatabaseSync,
-  buildNumber: number,
-  legacyZipPath: string
+  buildNumber: number
 ): Promise<ImportResult> {
   const counts: Record<string, number> = {};
   const bump = (k: string) => {
@@ -70,6 +69,7 @@ export async function importSde(
   // groups/categories are referenced by types; collect in memory during the pass,
   // backfill categories afterwards (zip entry order is not guaranteed).
   const groupCategory = new Map<number, number>();
+  const alphaLimits = new Map<number, number>();
 
   db.exec('BEGIN');
   try {
@@ -169,6 +169,11 @@ export async function importSde(
             bump('effects');
             break;
           }
+          case 'cloneGrades.jsonl': {
+            for (const s of (row.skills ?? []) as { typeID: number; level: number }[])
+              alphaLimits.set(s.typeID, Math.max(alphaLimits.get(s.typeID) ?? 0, s.level));
+            break;
+          }
           case 'typeDogma.jsonl': {
             const attrs = row.dogmaAttributes as
               | { attributeID: number; value: number }[]
@@ -205,7 +210,10 @@ export async function importSde(
            -1
          )
     `);
-    counts.alphaSkills = await importAlphaSkillLimits(legacyZipPath, db);
+    counts.alphaSkills = alphaLimits.size;
+    db.exec('DELETE FROM alpha_skill_limits');
+    const insAlpha = db.prepare('INSERT INTO alpha_skill_limits VALUES (?,?)');
+    for (const [typeId, level] of alphaLimits) insAlpha.run(typeId, level);
     setMeta(db, 'sde_build', String(buildNumber));
     db.exec('COMMIT');
   } catch (e) {
@@ -216,33 +224,11 @@ export async function importSde(
   return { build: buildNumber, counts };
 }
 
-async function importAlphaSkillLimits(zipPath: string, db: DatabaseSync): Promise<number> {
-  let yaml = '';
-  let found = false;
-  await streamZip(zipPath, (baseName, file) => {
-    if (baseName !== 'cloneGrades.yaml') return;
-    found = true;
-    const decoder = new TextDecoder();
-    file.ondata = (err, data, final) => {
-      if (err) throw err;
-      yaml += decoder.decode(data, { stream: !final });
-      if (final) yaml += decoder.decode();
-    };
-    file.start();
-  });
-  if (!found) throw new Error('Legacy SDE is missing fsd/cloneGrades.yaml');
-
-  const limits = alphaSkillLimits(yaml);
-  db.exec('DELETE FROM alpha_skill_limits');
-  const insert = db.prepare('INSERT INTO alpha_skill_limits VALUES (?,?)');
-  for (const [typeId, level] of limits) insert.run(typeId, level);
-  return limits.size;
-}
-
-export function alphaSkillLimits(yaml: string): Map<number, number> {
-  const grades = parse(yaml) as Record<string, { skills?: { typeID: number; level: number }[] }>;
+export function alphaSkillLimits(
+  grades: { skills?: { typeID: number; level: number }[] }[]
+): Map<number, number> {
   const limits = new Map<number, number>();
-  for (const grade of Object.values(grades)) {
+  for (const grade of grades) {
     for (const skill of grade.skills ?? []) {
       limits.set(skill.typeID, Math.max(limits.get(skill.typeID) ?? 0, skill.level));
     }
