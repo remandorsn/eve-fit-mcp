@@ -1,5 +1,7 @@
 # eve-fit-mcp
 
+**English** | [Русский](README.ru.md)
+
 MCP server for EVE Online ship fitting. Lets your AI agent pick real ship modules, validate a fit against fitting limits and compute real numbers instead of hallucinating them.
 
 Powered by official CCP data (SDE) and live market prices.
