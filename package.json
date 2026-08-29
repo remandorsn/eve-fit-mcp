@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "description": "MCP server for EVE Online ship fitting: SDE data, dogma engine, DPS/EHP calculations, Jita prices",
   "type": "module",
-  "engines": { "node": ">=22.5" },
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
@@ -15,7 +17,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "fflate": "^0.8.3",
-    "yaml": "^2.9.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
